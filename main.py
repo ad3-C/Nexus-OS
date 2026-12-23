@@ -6,9 +6,11 @@ from fastapi.responses import HTMLResponse, FileResponse
 from sqlalchemy import create_engine, Column, Integer, String, Float, DateTime
 from sqlalchemy.orm import declarative_base, sessionmaker
 
-# --- PERMANENT DATABASE SETUP ---
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.path.join(BASE_DIR, "nexus_real.db")
+# 1. ABSOLUTE PATH (PythonAnywhere ke liye sabse zaruri)
+BASE_DIR = "/home/Adrpy/nexus-final"
+DB_PATH = os.path.join(BASE_DIR, "nexus.db")
+
+# 2. PURELY SYNCHRONOUS SQLite (No aiosqlite, No MissingGreenlet error)
 DATABASE_URL = f"sqlite:///{DB_PATH}"
 
 engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
@@ -23,32 +25,28 @@ class Settlement(Base):
     remaining = Column(Float, default=27891.45)
     last_updated = Column(DateTime, default=datetime.utcnow)
 
-class ContentLog(Base):
-    __tablename__ = "content_logs"
-    id = Column(Integer, primary_key=True, index=True)
-    timestamp = Column(String)
-    content = Column(String)
-    status = Column(String, default="Verified")
-
+# Database tables create karein
 Base.metadata.create_all(bind=engine)
-app = FastAPI(title="Nexus OS Foundation")
 
-# 1. Frontend Serve
+app = FastAPI(title="Nexus OS Final")
+
+# 3. Frontend Serve karein
 @app.get("/", response_class=HTMLResponse)
-async def serve_frontend():
-    with open("index.html", "r", encoding="utf-8") as f:
+def serve_frontend():
+    with open(os.path.join(BASE_DIR, "index.html"), "r", encoding="utf-8") as f:
         return f.read()
 
-# 2. Dashboard API
+# 4. Dashboard API
 @app.get("/api/dashboard")
-async def get_dashboard():
+def get_dashboard():
     db = SessionLocal()
     settlement = db.query(Settlement).order_by(Settlement.id.desc()).first()
     db.close()
-    if not settlement: settlement = Settlement()
     
-    # Live simulation
-    current_total = settlement.total_generated + 12.50 
+    if not settlement:
+        settlement = Settlement()
+    
+    current_total = settlement.total_generated + 12.50
     current_remaining = current_total - settlement.deposited
     
     return {
@@ -61,11 +59,12 @@ async def get_dashboard():
         ]
     }
 
-# 3. Deposit API
+# 5. Deposit API
 @app.post("/api/deposit")
 async def process_deposit(request: Request):
     data = await request.json()
     amount = float(data.get("amount", 0))
+    
     db = SessionLocal()
     last = db.query(Settlement).order_by(Settlement.id.desc()).first()
     
@@ -81,15 +80,5 @@ async def process_deposit(request: Request):
     db.add(new_record)
     db.commit()
     db.close()
+    
     return {"status": "success", "new_deposited": new_deposited, "new_remaining": new_remaining}
-
-# 4. Offline Export API
-@app.get("/api/export-offline")
-async def export_offline():
-    db = SessionLocal()
-    logs = db.query(ContentLog).all()
-    db.close()
-    manifest = {"date": datetime.utcnow().isoformat(), "logs": [{"time": l.timestamp, "content": l.content} for l in logs]}
-    filename = "nexus_manifest.json"
-    with open(filename, "w") as f: json.dump(manifest, f, indent=2)
-    return FileResponse(filename, media_type='application/json', filename=filename)
