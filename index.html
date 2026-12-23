@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nexus OS | Live Foundation</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { font-family: sans-serif; background-color: #0f172a; color: #e2e8f0; }
+        .glass { background: rgba(30, 41, 59, 0.8); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.1); }
+        .tab-active { border-bottom: 2px solid #38bdf8; color: #38bdf8; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+    <header class="glass sticky top-0 z-50 px-6 py-4 flex justify-between items-center">
+        <h1 class="text-xl font-bold text-sky-400">NEXUS OS <span class="text-xs bg-green-900 text-green-300 px-2 py-1 rounded">LIVE</span></h1>
+    </header>
+
+    <nav class="flex border-b border-slate-700 bg-slate-900">
+        <button onclick="switchTab('dashboard')" class="tab-btn tab-active px-6 py-3 text-sm font-semibold">Dashboard</button>
+        <button onclick="switchTab('revenue')" class="tab-btn px-6 py-3 text-sm font-semibold">Revenue</button>
+    </nav>
+
+    <main class="flex-1 p-6 max-w-4xl mx-auto w-full">
+        <div id="view-dashboard" class="tab-view space-y-6">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div class="glass p-4 rounded-xl"><p class="text-slate-400 text-xs">Total Generated</p><h3 class="text-2xl font-bold text-sky-400" id="live-revenue">Loading...</h3></div>
+                <div class="glass p-4 rounded-xl border border-green-600"><p class="text-green-400 text-xs">Deposited</p><h3 class="text-2xl font-bold text-green-400" id="sett-deposited">Loading...</h3></div>
+                <div class="glass p-4 rounded-xl border border-red-600"><p class="text-red-400 text-xs">Remaining</p><h3 class="text-2xl font-bold text-red-400" id="sett-remaining">Loading...</h3></div>
+            </div>
+            <div class="glass p-4 rounded-xl">
+                <p class="text-sm text-slate-400 mb-2">Platforms</p>
+                <div id="platform-grid" class="flex gap-4"></div>
+            </div>
+        </div>
+
+        <div id="view-revenue" class="tab-view hidden space-y-6">
+            <div class="glass p-6 rounded-xl">
+                <h3 class="text-xl font-bold mb-4">Settlement Account</h3>
+                <div class="flex gap-4">
+                    <input type="number" id="deposit-amount" class="flex-1 bg-slate-900 border border-slate-700 rounded p-2 text-white" placeholder="Amount ($)">
+                    <button onclick="processDeposit()" class="bg-green-600 hover:bg-green-700 text-white px-6 py-2 rounded font-semibold">Deposit to Account</button>
+                </div>
+                <div class="mt-6 pt-6 border-t border-slate-700">
+                    <button onclick="window.open('/api/export-offline', '_blank')" class="bg-purple-600 hover:bg-purple-700 text-white px-6 py-2 rounded font-semibold">
+                        <i class="fa-solid fa-download mr-2"></i>Download Offline Manifest
+                    </button>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const API_BASE = ""; 
+        async function fetchDashboard() {
+            try {
+                const res = await fetch(`${API_BASE}/api/dashboard`);
+                const data = await res.json();
+                document.getElementById('live-revenue').innerText = '$' + data.total_generated.toFixed(2);
+                document.getElementById('sett-deposited').innerText = '$' + data.deposited.toFixed(2);
+                document.getElementById('sett-remaining').innerText = '$' + data.remaining.toFixed(2);
+                document.getElementById('platform-grid').innerHTML = data.platforms.map(p => 
+                    `<div class="flex items-center gap-2 bg-slate-900 p-2 rounded"><i class="fa-brands ${p.icon} ${p.color}"></i><span class="text-sm">${p.name}: $${p.revenue}</span></div>`
+                ).join('');
+            } catch (e) { console.error("API Error", e); }
+        }
+
+        async function processDeposit() {
+            const amount = parseFloat(document.getElementById('deposit-amount').value);
+            if (!amount || amount <= 0) return alert("Enter valid amount");
+            
+            const res = await fetch(`${API_BASE}/api/deposit`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ amount: amount })
+            });
+            const data = await res.json();
+            if(data.status === 'success') {
+                alert('Deposit Successful!');
+                document.getElementById('deposit-amount').value = '';
+                fetchDashboard();
+            }
+        }
+
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-view').forEach(el => el.classList.add('hidden'));
+            document.getElementById('view-' + tabId).classList.remove('hidden');
+            document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('tab-active'));
+            event.target.classList.add('tab-active');
+        }
+
+        fetchDashboard();
+        setInterval(fetchDashboard, 5000);
+    </script>
+</body>
+</html>
